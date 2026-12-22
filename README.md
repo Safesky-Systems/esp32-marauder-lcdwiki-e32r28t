@@ -3,6 +3,12 @@
 <!---[![Build Status](https://travis-ci.com/justcallmekoko/ESP32Marauder.svg?branch=master)](https://travis-ci.com/justcallmekoko/ESP32Marauder)--->
 <!---Shields/Badges https://shields.io/--->
 
+# SafeSky LCDWIKI E32R28T build
+
+This repository adds a tested target for Jonte's LCDWIKI E32R28T 2.8-inch ESP32-32E resistive-touch board to the upstream ESP32 Marauder v1.22.0 source. The board-specific build uses its LCD, touch, SD and RGB pin map, offers persistent two-point touch calibration, and tunes touch pressure with stable-contact filtering. The physical board has been flashed and its owner confirmed that light taps work without phantom presses.
+
+See [the board notes](docs/LCDWIKI_E32R28T.md) for hardware details, build instructions and the XPT2046 patch. Upstream ESP32 Marauder remains by justcallmekoko and contributors; the original project documentation follows.
+
 # ESP32 Marauder
 <p align="center"><img alt="Marauder logo" src="https://github.com/justcallmekoko/ESP32Marauder/blob/master/pictures/marauder_skull_patch_04_full_final.png?raw=true" width="300"></p>
 <p align="center">

@@ -2,7 +2,7 @@
 #include "BootSplashBitmap.h"
 #include "DisplayLine.h"
 #include "lang_var.h"
-#if defined(HAS_TOUCH) && defined(HAS_ILI9341) && !defined(HAS_CYD_TOUCH) && !defined(HAS_CAP_TOUCH)
+#if defined(HAS_TOUCH) && defined(HAS_ILI9341) && (!defined(HAS_CYD_TOUCH) || defined(MARAUDER_LCDWIKI_E32R28T)) && !defined(HAS_CAP_TOUCH)
   #include <Preferences.h>
 #endif
 
@@ -11,6 +11,22 @@
 extern void backlightOn();
 
 namespace {
+
+#ifdef MARAUDER_LCDWIKI_E32R28T
+struct LcdwikiTouchCalibration {
+  uint32_t magic;
+  int16_t x0, x1, y0, y1;
+};
+constexpr uint32_t kLcdwikiTouchMagic = 0x45543332;
+LcdwikiTouchCalibration lcdwikiTouchCal = {};
+
+bool validLcdwikiTouchCal(const LcdwikiTouchCalibration& cal) {
+  return cal.magic == kLcdwikiTouchMagic &&
+         abs(cal.x1 - cal.x0) >= 500 && abs(cal.y1 - cal.y0) >= 500 &&
+         cal.x0 >= 0 && cal.x0 <= 4095 && cal.x1 >= 0 && cal.x1 <= 4095 &&
+         cal.y0 >= 0 && cal.y0 <= 4095 && cal.y1 >= 0 && cal.y1 <= 4095;
+}
+#endif
 
 uint8_t readLogoAlpha(uint16_t x, uint16_t y) {
   const uint32_t pixel_index = static_cast<uint32_t>(y) * JCMK_LOGO_WIDTH + x;
@@ -56,7 +72,13 @@ bool cleanLogoPixel(int16_t x, int16_t y, int16_t width, int16_t height,
 Display::Display()
 #ifdef HAS_CYD_TOUCH
   : touchscreenSPI(VSPI),
-    touchscreen(XPT2046_CS, XPT2046_IRQ)
+    touchscreen(XPT2046_CS,
+      #ifdef MARAUDER_LCDWIKI_E32R28T
+        255
+      #else
+        XPT2046_IRQ
+      #endif
+    )
 #endif
 {
 }
@@ -172,8 +194,41 @@ uint8_t Display::updateTouch(uint16_t *x, uint16_t *y, uint16_t threshold) {
       #elif !defined(HAS_CYD_TOUCH)
         return this->tft.getTouch(x, y, threshold);
       #else
-        if (this->touchscreen.tirqTouched() && this->touchscreen.touched()) {
+        #ifdef MARAUDER_LCDWIKI_E32R28T
+          static uint32_t touchCandidateSince = 0;
+          static int16_t touchCandidateX = 0, touchCandidateY = 0;
+        #endif
+        if (
+          #ifdef MARAUDER_LCDWIKI_E32R28T
+            this->touchscreen.touched()
+          #else
+            this->touchscreen.tirqTouched() && this->touchscreen.touched()
+          #endif
+        ) {
           TS_Point p = this->touchscreen.getPoint();
+
+          #ifdef MARAUDER_LCDWIKI_E32R28T
+            // A noisy panel can produce isolated pressure samples. Require a
+            // stable contact before presenting a press to the menu.
+            if (!touchCandidateSince ||
+                abs(p.x - touchCandidateX) > 250 ||
+                abs(p.y - touchCandidateY) > 250) {
+              touchCandidateSince = millis();
+              touchCandidateX = p.x;
+              touchCandidateY = p.y;
+              return 0;
+            }
+            if (millis() - touchCandidateSince < 35) return 0;
+            if (validLcdwikiTouchCal(lcdwikiTouchCal)) {
+              const int32_t mapped_x = map(p.x, lcdwikiTouchCal.x0,
+                                           lcdwikiTouchCal.x1, 30, TFT_WIDTH - 30);
+              const int32_t mapped_y = map(p.y, lcdwikiTouchCal.y0,
+                                           lcdwikiTouchCal.y1, 30, TFT_HEIGHT - 30);
+              *x = constrain(mapped_x, 0, TFT_WIDTH - 1);
+              *y = constrain(mapped_y, 0, TFT_HEIGHT - 1);
+              return 1;
+            }
+          #endif
 
           //*x = map(p.x, 200, 3700, 1, TFT_WIDTH);
           //*y = map(p.y, 240, 3800, 1, TFT_HEIGHT);
@@ -204,8 +259,12 @@ uint8_t Display::updateTouch(uint16_t *x, uint16_t *y, uint16_t threshold) {
           }
           return 1;
         }
-        else
+        else {
+          #ifdef MARAUDER_LCDWIKI_E32R28T
+            touchCandidateSince = 0;
+          #endif
           return 0;
+        }
       #endif
     } else {
       return !this->headless_mode;
@@ -303,7 +362,47 @@ void Display::setCalData(bool landscape) {
 }
 
 bool Display::calibrateTouch() {
-  #if defined(HAS_TOUCH) && defined(HAS_ILI9341) && !defined(HAS_CYD_TOUCH) && !defined(HAS_CAP_TOUCH)
+  #ifdef MARAUDER_LCDWIKI_E32R28T
+    TS_Point points[2];
+    const int16_t xs[2] = {30, TFT_WIDTH - 30};
+    const int16_t ys[2] = {30, TFT_HEIGHT - 30};
+    for (int i = 0; i < 2; ++i) {
+      tft.fillScreen(TFT_BLACK);
+      tft.setTextColor(TFT_CYAN, TFT_BLACK);
+      tft.drawCentreString("TOUCH THE CROSS", TFT_WIDTH / 2, TFT_HEIGHT / 2, 2);
+      tft.drawLine(xs[i] - 12, ys[i], xs[i] + 12, ys[i], TFT_CYAN);
+      tft.drawLine(xs[i], ys[i] - 12, xs[i], ys[i] + 12, TFT_CYAN);
+      uint32_t deadline = millis() + 30000;
+      while (touchscreen.touched() && millis() < deadline) delay(20);
+      if (touchscreen.touched()) return false;
+      deadline = millis() + 30000;
+      while (!touchscreen.touched() && millis() < deadline) delay(20);
+      if (!touchscreen.touched()) return false;
+      delay(60);
+      points[i] = touchscreen.getPoint();
+      deadline = millis() + 30000;
+      while (touchscreen.touched() && millis() < deadline) delay(20);
+      if (touchscreen.touched()) return false;
+    }
+    LcdwikiTouchCalibration measured = {kLcdwikiTouchMagic,
+      static_cast<int16_t>(points[0].x), static_cast<int16_t>(points[1].x),
+      static_cast<int16_t>(points[0].y), static_cast<int16_t>(points[1].y)};
+    bool saved = false;
+    if (validLcdwikiTouchCal(measured)) {
+      Preferences prefs;
+      if (prefs.begin("touchcal", false)) {
+        saved = prefs.putBytes("lcdwiki", &measured, sizeof(measured)) == sizeof(measured);
+        prefs.end();
+      }
+      if (saved) lcdwikiTouchCal = measured;
+    }
+    tft.fillScreen(TFT_BLACK);
+    tft.setTextColor(saved ? TFT_GREEN : TFT_RED, TFT_BLACK);
+    tft.drawCentreString(saved ? "CALIBRATION SAVED" : "CALIBRATION FAILED",
+                         TFT_WIDTH / 2, TFT_HEIGHT / 2, 2);
+    delay(1200);
+    return saved;
+  #elif defined(HAS_TOUCH) && defined(HAS_ILI9341) && !defined(HAS_CYD_TOUCH) && !defined(HAS_CAP_TOUCH)
     const bool landscape = tft.getRotation() & 1;
     const char* key = landscape ? "landscape" : "portrait";
     uint16_t measured[5] = {};
@@ -355,6 +454,16 @@ void Display::RunSetup() {
     this->touchscreenSPI.begin(XPT2046_CLK, XPT2046_MISO, XPT2046_MOSI, XPT2046_CS);
     this->touchscreen.begin(touchscreenSPI);
     this->touchscreen.setRotation(0);
+    #ifdef MARAUDER_LCDWIKI_E32R28T
+      Preferences prefs;
+      if (prefs.begin("touchcal", true)) {
+        LcdwikiTouchCalibration saved = {};
+        if (prefs.getBytesLength("lcdwiki") == sizeof(saved) &&
+            prefs.getBytes("lcdwiki", &saved, sizeof(saved)) == sizeof(saved) &&
+            validLcdwikiTouchCal(saved)) lcdwikiTouchCal = saved;
+        prefs.end();
+      }
+    #endif
   #endif
 
   #ifdef HAS_CAP_TOUCH

@@ -1,0 +1,12 @@
+diff --git a/XPT2046_Touchscreen.cpp b/XPT2046_Touchscreen.cpp
+index 3b9bc40..5e9d148 100644
+--- a/XPT2046_Touchscreen.cpp
++++ b/XPT2046_Touchscreen.cpp
+@@ -24,3 +24,7 @@
+ 
++#ifdef MARAUDER_LCDWIKI_E32R28T
++#define Z_THRESHOLD     300
++#else
+ #define Z_THRESHOLD     400
++#endif
+ #define Z_THRESHOLD_INT	75

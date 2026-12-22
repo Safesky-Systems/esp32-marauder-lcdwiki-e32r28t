@@ -32,6 +32,7 @@
   //#define XIAO_ESP32_C5
   //#define MARAUDER_REV_FEATHER
   //#define MARAUDER_CYD_MICRO // 2432S028
+  //#define MARAUDER_LCDWIKI_E32R28T // LCDWIKI 2.8-inch ESP32-WROOM-32E
   //#define MARAUDER_CYD_2USB // Another 2432S028 but it has tWo UsBs OoOoOoO
   //#define MARAUDER_CYD_GUITION // ESP32-2432S024 GUITION
   //#define MARAUDER_CYD_3_5_INCH
@@ -49,6 +50,11 @@
   // Pancake V8 (ESP32-C5, ST7796 320x480, FT6336), so reuse Pancake's verified
   // C5 feature + geometry logic and override only this board's differing pins below.
   //#define MARAUDER_WS_C5_35
+  // LCDWIKI E32R28T shares the CYD display, touch and SD pin map. Keep a
+  // distinct target so its different RGB LED and absent GPS stay explicit.
+  #ifdef MARAUDER_LCDWIKI_E32R28T
+    #define MARAUDER_CYD_MICRO
+  #endif
   #ifdef MARAUDER_WS_C5_35
     #define MARAUDER_PANCAKE
     #define MARAUDER_WS_C5_35_OVERRIDE
@@ -107,6 +113,8 @@
     #define HARDWARE_NAME "Marauder v6"
   #elif defined(MARAUDER_V6_1)
     #define HARDWARE_NAME "Marauder v6.1"
+  #elif defined(MARAUDER_LCDWIKI_E32R28T)
+    #define HARDWARE_NAME "LCDWIKI E32R28T"
   #elif defined(MARAUDER_CYD_MICRO)
     #define HARDWARE_NAME "CYD 2432S028"
   #elif defined(MARAUDER_CYD_2USB)
@@ -407,9 +415,13 @@
     #define HAS_SD
     #define USE_SD
     #define HAS_TEMP_SENSOR
-    #define HAS_GPS
+    #ifndef MARAUDER_LCDWIKI_E32R28T
+      #define HAS_GPS
+    #endif
     #define HAS_CYD_TOUCH
-    //#define HAS_NIMBLE_2
+    #ifdef MARAUDER_LCDWIKI_E32R28T
+      #define HAS_NIMBLE_2
+    #endif
     #define HAS_DIRECT_UPLOAD
   #endif
 
@@ -3508,7 +3520,11 @@
     #ifdef MARAUDER_CYD_MICRO
       #define B_PIN 17
       #define G_PIN 16
-      #define R_PIN 4
+      #ifdef MARAUDER_LCDWIKI_E32R28T
+        #define R_PIN 22
+      #else
+        #define R_PIN 4
+      #endif
     #endif
 
     #ifdef MARAUDER_CYD_2USB

@@ -1,5 +1,10 @@
 #include "esp_random.h"
 #include "WiFiScan.h"
+
+#ifdef HAS_BT
+bool connectionPending = false;
+bool operationInProgress = false;
+#endif
 #include "StationSelection.h"
 #ifdef HAS_FACES_KEYBOARD
   #include "Keyboard.h"

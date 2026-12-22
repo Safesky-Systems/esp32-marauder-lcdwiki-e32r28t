@@ -2872,7 +2872,7 @@ void MenuFunctions::RunSetup()
     }
   }
 
-  #if defined(HAS_TOUCH) && defined(HAS_ILI9341) && !defined(HAS_CYD_TOUCH) && !defined(HAS_CAP_TOUCH)
+  #if defined(HAS_TOUCH) && defined(HAS_ILI9341) && (!defined(HAS_CYD_TOUCH) || defined(MARAUDER_LCDWIKI_E32R28T)) && !defined(HAS_CAP_TOUCH)
     this->addNodes(&settingsMenu, "Calibrate Touch", TFTCYAN, SETTINGS, [this]() {
       display_obj.calibrateTouch();
       this->changeMenu(&settingsMenu, true);
